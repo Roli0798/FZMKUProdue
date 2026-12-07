@@ -87,15 +87,22 @@ input:focus,select:focus{outline:2px solid var(--ac);outline-offset:1px}
 <nav id="nav"></nav>
 <div id="v"></div>
 </main>
-<script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+var app=initializeApp({apiKey:"AIzaSyAVOsEKA1anY99nAEyXnnL49sEV3jHcebI",authDomain:"fz-studio-22746.firebaseapp.com",projectId:"fz-studio-22746",storageBucket:"fz-studio-22746.firebasestorage.app",messagingSenderId:"864961477440",appId:"1:864961477440:web:3038a2d010be6b3dc5d8a5"}),auth=getAuth(app),db;
+try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
 var KEY="fz-studio-v1",S={items:[],clients:[],appts:[],sales:[]},tab="cobrar",cart=[],cartAppt=null,cartClient="",fDate=ymd(new Date());
-function seed(){var d=new Date(),t=ymd(d),n=ymd(new Date(d.getTime()+864e5)),M="Maquillaje de quinceañera (larga duración)",P="Peinado de quinceañera",R="Prueba de maquillaje de quinceañera";
-S={demo:true,items:[{id:"i1",name:M,type:"Servicio",price:320},{id:"i2",name:P,type:"Servicio",price:160},{id:"i3",name:R,type:"Servicio",price:250}],
-clients:[{id:"c1",name:"Valeria Quispe",phone:"70000001",notes:"Quinceañera"},{id:"c2",name:"Camila Rojas",phone:"70000002",notes:""},{id:"c3",name:"Daniela Mamani",phone:"70000003",notes:"Prefiere tonos rosados"}],
-appts:[{id:"a1",date:t,time:"10:00",client:"c1",item:"i1",note:"Evento en la tarde",status:"pendiente"},{id:"a2",date:t,time:"15:30",client:"c2",item:"i3",note:"",status:"pendiente"},{id:"a3",date:n,time:"09:00",client:"c3",item:"i2",note:"",status:"pendiente"}],
-sales:[{id:"s1",date:t,time:"09:10",client:"c3",method:"QR",total:250,lines:[{name:R,price:250,q:1}]},{id:"s2",date:t,time:"11:40",client:"c2",method:"Efectivo",total:470,lines:[{name:M,price:320,q:1},{name:P,price:150,q:1}]},{id:"s3",date:t.slice(0,8)+"02",time:"16:00",client:"c1",method:"Transferencia",total:320,lines:[{name:M,price:320,q:1}]}]}}
-function load(){var r=null;try{r=localStorage.getItem(KEY)}catch(e){}if(r){try{S=JSON.parse(r)}catch(e){}}else{seed();save()}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var user=null,unsubs=[],prev={items:{},clients:{},appts:{},sales:{}},pend=false,failed=false;
+function js(o){if(Array.isArray(o))return"["+o.map(js).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+":"+js(o[k])}).join(",")+"}";return JSON.stringify(o)}
+function fail(e){console.error(e);if(!failed){failed=true;alert("No se pudo guardar o leer en la nube ("+(e.code||e.message)+"). Revisa tu conexión, las reglas de Firestore y que tu correo esté autorizado.")}}
+function save(){if(!user)return;Object.keys(prev).forEach(function(n){var cur={};S[n].forEach(function(o){cur[o.id]=1;var j=js(o);if(prev[n][o.id]!==j){prev[n][o.id]=j;setDoc(doc(db,n,o.id),o).catch(fail)}});Object.keys(prev[n]).forEach(function(id){if(!cur[id]){delete prev[n][id];deleteDoc(doc(db,n,id)).catch(fail)}})})}
+function isF(a){return a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)}
+function soft(){if(modal&&modal.t==="new")return;if(isF(document.activeElement)&&$("v").contains(document.activeElement)){pend=true;return}pend=false;render()}
+function localRaw(){try{return localStorage.getItem(KEY)}catch(e){return null}}
+function vLogin(){return '<div class="card"><h2>Ingresar</h2><form id="lf"><label>Correo</label><input id="le" type="email" autocomplete="username" required><label>Contraseña</label><input id="lp" type="password" autocomplete="current-password" required><p id="lerr" class="mu" style="color:var(--rd)"></p><button class="btn" type="submit">Entrar</button></form></div>'}
+function vImport(){var r=localRaw();if(!r)return"";try{var o=JSON.parse(r);if(!(o.items||[]).length+(o.clients||[]).length+(o.appts||[]).length+(o.sales||[]).length)return""}catch(e){return""}return '<div class="card"><h2>Datos de este dispositivo</h2><p class="mu">Hay datos guardados solo en este dispositivo. Súbelos para que todos los dispositivos los vean.</p><button class="btn s" data-a="import" style="margin-top:8px">Subir a la nube</button></div>'}
 function $(i){return document.getElementById(i)}
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
@@ -106,7 +113,7 @@ function item(id){return S.items.find(function(i){return i.id===id})}
 function cli(id){return S.clients.find(function(c){return c.id===id})}
 function cname(id){var c=cli(id);return c?c.name:"Sin cliente"}
 var TABS=[["cobrar","Cobrar"],["agenda","Agenda"],["clientes","Clientes"],["resumen","Resumen"],["proyeccion","Proyección"],["catalogo","Servicios/Productos"]];
-function nav(){$("nav").innerHTML=TABS.map(function(t){return '<button data-t="'+t[0]+'" class="'+(tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")}
+function nav(){if(!user){$("nav").innerHTML="";return}$("nav").innerHTML=TABS.map(function(t){return '<button data-t="'+t[0]+'" class="'+(tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'<button data-a="logout">Salir</button>'}
 function go(t){modal=null;tab=t;nav();render();window.scrollTo(0,0)}
 function cliOpts(sel){return '<option value="">Sin cliente</option>'+S.clients.map(function(c){return '<option value="'+c.id+'"'+(c.id===sel?" selected":"")+'>'+esc(c.name)+'</option>'}).join("")}
 function itemOpts(sel){return S.items.map(function(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc(i.name)+' ('+money(i.price)+')</option>'}).join("")}
@@ -178,7 +185,8 @@ function listCli(q){
  var l=S.clients.filter(function(c){return !q||(c.name+" "+(c.phone||"")).toLowerCase().indexOf(q)>-1});
  return l.length?l.map(function(c){var v=S.sales.filter(function(s){return s.client===c.id}),t=v.reduce(function(a,s){return a+s.total},0);return '<div class="item"><div><b>'+esc(c.name)+'</b><div class="mu">'+esc(c.phone||"Sin teléfono")+(c.notes?' · '+esc(c.notes):'')+'<br>'+v.length+' cobros · '+money(t)+'</div></div><button class="btn s g" data-a="delcli" data-id="'+c.id+'">✕</button></div>'}).join(""):'<p class="mu">Sin resultados.</p>';
 }
-function vResumen(){
+function vResumen(){return vResumen0()+vImport()}
+function vResumen0(){
  var now=new Date(),td=ymd(now),mo=td.slice(0,7);
  var hoy=S.sales.filter(function(s){return s.date===td}),mes=S.sales.filter(function(s){return s.date.slice(0,7)===mo});
  var sum=function(l){return l.reduce(function(a,s){return a+s.total},0)};
@@ -195,10 +203,11 @@ function vResumen(){
 }
 function vCatalogo(){
  var h='<div class="card"><h2>Nuevo servicio o producto</h2><label>Nombre</label><input id="nn"><div class="row"><div><label>Tipo</label><select id="nt"><option>Servicio</option><option>Producto</option></select></div><div><label>Precio (Bs)</label><input id="np" type="number" min="0" step="0.5"></div></div><button class="btn" data-a="additem">Guardar</button></div>';
- h+='<div class="card"><h2>Catálogo ('+S.items.length+')</h2>'+(S.items.length?S.items.map(function(i){return '<div class="item"><div><b>'+esc(i.name)+'</b><div class="mu">'+i.type+'</div></div><div>'+money(i.price)+' <button class="btn s g" data-a="delitem" data-id="'+i.id+'">✕</button></div></div>'}).join(""):'<p class="mu">Aún no hay nada cargado.</p>')+'</div>';
+ h+='<div class="card"><h2>Catálogo ('+S.items.length+')</h2>'+(S.items.length?S.items.map(function(i){return '<div class="item"><div><b>'+esc(i.name)+'</b><div class="mu">'+i.type+'</div></div><div>'+money(i.price)+' <button class="btn s g" data-a="delitem" data-id="'+i.id+'">✕</button></div></div>'}).join(""):'<p class="mu">Aún no hay nada cargado.</p><button class="btn s" data-a="seedflyer">Cargar los 3 servicios del flyer</button>')+'</div>';
  return h;
 }
 function render(){
+ if(!user){$("v").innerHTML=vLogin();return}
  var sw=document.querySelector(".wk-wrap"),sl=sw?sw.scrollLeft:0,sy=window.scrollY;
  var m={cobrar:vCobrar,agenda:vAgenda,clientes:vClientes,resumen:vResumen,proyeccion:vProy,catalogo:vCatalogo};
  $("v").innerHTML=(S.demo?'<div class="demo"><span>Datos de ejemplo para la vista previa.</span><button class="btn s" data-a="cleardemo">Borrar ejemplos</button></div>':'')+m[tab]();
@@ -217,7 +226,9 @@ document.addEventListener("click",function(e){
  else if(a==="addappt"){if(!val("ad")||!val("at")||!val("as"))return alert("Completa fecha, hora y servicio.");S.appts.push({id:uid(),date:val("ad"),time:val("at"),client:val("ac"),item:val("as"),note:val("an"),status:"pendiente"});cur=new Date(val("ad")+"T12:00:00");modal=null;save();render()}
  else if(a==="cancelappt"){S.appts.forEach(function(x){if(x.id===id)x.status="cancelada"});save();render()}
  else if(a==="delappt"){S.appts=S.appts.filter(function(x){return x.id!==id});save();render()}
- else if(a==="cleardemo"){S.clients=[];S.appts=[];S.sales=[];S.demo=false;save();render()}
+ else if(a==="logout"){signOut(auth)}
+ else if(a==="seedflyer"){[["i1","Maquillaje de quinceañera (larga duración)",320],["i2","Peinado de quinceañera",160],["i3","Prueba de maquillaje de quinceañera",250]].forEach(function(x){if(!item(x[0]))S.items.push({id:x[0],name:x[1],type:"Servicio",price:x[2]})});save();render()}
+ else if(a==="import"){try{var o=JSON.parse(localRaw());["items","clients","appts","sales"].forEach(function(n){(o[n]||[]).forEach(function(x){if(!S[n].some(function(y){return y.id===x.id}))S[n].push(x)})});save();localStorage.setItem(KEY+"-importado",localRaw());localStorage.removeItem(KEY)}catch(e){alert("No se pudo importar.")}render()}
  else if(a==="pmprev"||a==="pmnext"){var nm=pd.getMonth()+(a==="pmnext"?1:-1),ny=pd.getFullYear();pd=new Date(ny,nm,Math.min(pd.getDate(),new Date(ny,nm+1,0).getDate()));render()}
  else if(a==="pwprev"||a==="pwnext"){pd=addDays(pd,a==="pwnext"?7:-7);render()}
  else if(a==="pdprev"){pd=addDays(pd,-1);render()}
@@ -250,7 +261,10 @@ document.addEventListener("change",function(e){
  if(e.target.id==="pdd"&&e.target.value){pd=new Date(e.target.value+"T12:00:00");render()}
  if(e.target.id==="cc")cartClient=e.target.value;
 });
-load();nav();render();
+document.addEventListener("submit",function(e){if(e.target.id!=="lf")return;e.preventDefault();var b=e.target.querySelector("button");b.disabled=true;signInWithEmailAndPassword(auth,val("le"),$("lp").value).catch(function(err){var c=err.code||"";$("lerr").textContent=/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?"Correo o contraseña incorrectos.":"No se pudo ingresar ("+c+")";b.disabled=false})});
+document.addEventListener("focusout",function(){if(pend)setTimeout(function(){if(pend&&!isF(document.activeElement)){pend=false;render()}},400)});
+onAuthStateChanged(auth,function(u){user=u;unsubs.forEach(function(f){f()});unsubs=[];if(u){Object.keys(prev).forEach(function(n){unsubs.push(onSnapshot(collection(db,n),function(snap){S[n]=snap.docs.map(function(d){return d.data()});prev[n]={};S[n].forEach(function(o){prev[n][o.id]=js(o)});soft()},fail))})}else{S={items:[],clients:[],appts:[],sales:[]}}nav();render()});
+nav();render();
 </script>
 </body>
 </html>
