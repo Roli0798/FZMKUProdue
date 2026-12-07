@@ -22,6 +22,7 @@ nav button{flex:0 0 auto;border:1px solid var(--bd);background:var(--card);color
 nav button.on{background:var(--ac);color:var(--on);border-color:var(--ac)}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:16px;margin:12px 0;box-shadow:var(--sh)}
 .card h2{font-family:var(--serif);font-size:19px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px;color:var(--ac)}
+.cp{position:relative}.cpl{position:absolute;left:0;right:0;top:100%;z-index:60;margin-top:4px;max-height:240px;overflow:auto;background:var(--inp);border:1px solid var(--bd);border-radius:12px;box-shadow:0 8px 24px rgba(58,14,30,.25)}.cpo,.cpn{padding:11px 12px;border-bottom:1px solid rgba(168,133,135,.3);cursor:pointer}.cpo:last-child{border-bottom:0}.cpo:active,.cpo:hover{background:rgba(142,45,59,.12)}.cpo small{color:var(--mu);margin-left:6px}.cpn{color:var(--mu);cursor:default}
 label{display:block;font-size:12px;color:var(--mu);margin:10px 0 3px;letter-spacing:.04em}
 input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:12px;background:var(--inp);color:var(--tx);font:inherit}
 input:focus,select:focus{outline:2px solid var(--ac);outline-offset:1px}
@@ -115,12 +116,16 @@ function cname(id){var c=cli(id);return c?c.name:"Sin cliente"}
 var TABS=[["cobrar","Cobrar"],["agenda","Agenda"],["clientes","Clientes"],["resumen","Resumen"],["proyeccion","Proyección"],["catalogo","Servicios/Productos"]];
 function nav(){if(!user){$("nav").innerHTML="";return}$("nav").innerHTML=TABS.map(function(t){return '<button data-t="'+t[0]+'" class="'+(tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'<button data-a="logout">Salir</button>'}
 function go(t){modal=null;tab=t;nav();render();window.scrollTo(0,0)}
-function cliOpts(sel){return '<option value="">Sin cliente</option>'+S.clients.map(function(c){return '<option value="'+c.id+'"'+(c.id===sel?" selected":"")+'>'+esc(c.name)+'</option>'}).join("")}
+function nrm(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
+function cliPick(id,sel){var c=S.clients.find(function(x){return x.id===sel});return '<div class="cp"><input type="hidden" id="'+id+'" value="'+(c?c.id:"")+'"><input type="text" class="cps" data-for="'+id+'" placeholder="Escribe para buscar cliente…" autocomplete="off" value="'+(c?esc(c.name):"")+'"><div class="cpl" hidden></div></div>'}
+function cpList(inp){var q=nrm(inp.value.trim()),box=inp.parentNode.querySelector(".cpl"),n=0,h='<div class="cpo" data-id="">Sin cliente</div>';S.clients.slice().sort(function(a,b){return nrm(a.name)<nrm(b.name)?-1:1}).forEach(function(c){if(n>=30)return;if(!q||nrm(c.name).indexOf(q)>-1||nrm(c.phone).indexOf(q)>-1){n++;h+='<div class="cpo" data-id="'+c.id+'">'+esc(c.name)+(c.phone?' <small>'+esc(c.phone)+'</small>':'')+'</div>'}});if(!n&&q)h+='<div class="cpn">Sin resultados</div>';box.innerHTML=h;box.hidden=false}
+function cpSet(inp,id,name){var h=$(inp.dataset.for);h.value=id;inp.value=name;inp.parentNode.querySelector(".cpl").hidden=true;if(inp.dataset.for==="cc")cartClient=id}
+function cliOpts(sel){return cliPick("cc",sel)}
 function itemOpts(sel){return S.items.map(function(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc(i.name)+' ('+money(i.price)+')</option>'}).join("")}
 function cartTotal(){return cart.reduce(function(a,l){var i=item(l.id);return a+(l.p!=null?l.p:(i?i.price:0))*l.q},0)}
 
 function vCobrar(){
- var h='<div class="card"><h2>Nuevo cobro</h2><label>Cliente</label><select id="cc">'+cliOpts(cartClient)+'</select>';
+ var h='<div class="card"><h2>Nuevo cobro</h2><label>Cliente</label>'+cliPick("cc",cartClient)+'';
  if(!S.items.length)return h+'<p class="mu">Primero agrega servicios o productos en la pestaña Servicios/Productos.</p></div>'+vVentas();
  h+='<div class="row"><div style="flex:3"><label>Servicio o producto</label><select id="ci">'+itemOpts()+'</select></div><div><label>Cant.</label><input id="cq" type="number" min="1" value="1"></div></div><button class="btn s" data-a="addcart" style="margin-top:8px">Agregar</button>';
  h+='<div style="margin-top:10px">'+cart.map(function(l,n){var i=item(l.id),p=l.p!=null?l.p:i.price;return '<div class="item"><span>'+l.q+' × '+esc(i.name)+'<div class="mu">Base '+money(i.price)+' c/u</div></span><span><input class="pin" type="number" min="0" step="0.5" value="'+p+'" data-cp="'+n+'"> <button class="btn s g" data-a="rmcart" data-n="'+n+'">✕</button></span></div>'}).join("")+'</div>';
@@ -156,7 +161,7 @@ function vModal(){
  if(!modal)return"";var b;
  if(modal.t==="det"){var a=S.appts.find(function(x){return x.id===modal.id});if(!a){modal=null;return""}var i=item(a.item),c=cli(a.client);
   b='<h2>'+esc(cname(a.client))+'</h2><p style="margin:0"><b>'+a.time+'</b> · '+fmtD(a.date)+'</p><p class="mu" style="margin:6px 0">'+(i?esc(i.name)+' · '+money(i.price):'')+(c&&c.phone?'<br>Tel. '+esc(c.phone):'')+(a.note?'<br>'+esc(a.note):'')+'</p>'+(a.status!=="pendiente"?'<span class="tag">'+a.status+'</span>':'')+'<div class="tb" style="margin-top:12px">'+(a.status==="pendiente"?'<button class="btn s" data-a="cobrarappt" data-id="'+a.id+'">Cobrar</button><button class="btn s g" data-a="cancelappt" data-id="'+a.id+'">Cancelar cita</button>':'<button class="btn s g" data-a="delappt" data-id="'+a.id+'">Eliminar</button>')+'<button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
- else{b='<h2>Nueva cita</h2><div class="row"><div><label>Fecha</label><input id="ad" type="date" value="'+modal.date+'"></div><div><label>Hora</label><input id="at" type="time" value="'+modal.time+'"></div></div><label>Cliente</label><select id="ac">'+cliOpts()+'</select><label>Servicio</label><select id="as">'+itemOpts()+'</select><label>Nota</label><input id="an" placeholder="Opcional"><div class="tb" style="margin-top:12px"><button class="btn s" data-a="addappt">Agendar</button><button class="btn s g" data-a="closemodal">Cancelar</button></div>'}
+ else{b='<h2>Nueva cita</h2><div class="row"><div><label>Fecha</label><input id="ad" type="date" value="'+modal.date+'"></div><div><label>Hora</label><input id="at" type="time" value="'+modal.time+'"></div></div><label>Cliente</label>'+cliPick("ac","")+'<label>Servicio</label><select id="as">'+itemOpts()+'</select><label>Nota</label><input id="an" placeholder="Opcional"><div class="tb" style="margin-top:12px"><button class="btn s" data-a="addappt">Agendar</button><button class="btn s g" data-a="closemodal">Cancelar</button></div>'}
  return '<div class="ov" data-a="closemodal"><div class="card md">'+b+'</div></div>'}
 var pd=new Date();
 function rngTot(f,t){var c=0,n=0;S.sales.forEach(function(s){if(s.date>=f&&s.date<=t)c+=s.total});S.appts.forEach(function(a){if(a.status==="pendiente"&&a.date>=f&&a.date<=t){var i=item(a.item);n+=i?i.price:0}});return{c:c,n:n,t:c+n}}
@@ -262,6 +267,9 @@ document.addEventListener("change",function(e){
  if(e.target.id==="cc")cartClient=e.target.value;
 });
 document.addEventListener("submit",function(e){if(e.target.id!=="lf")return;e.preventDefault();var b=e.target.querySelector("button");b.disabled=true;signInWithEmailAndPassword(auth,val("le"),$("lp").value).catch(function(err){var c=err.code||"";$("lerr").textContent=/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?"Correo o contraseña incorrectos.":"No se pudo ingresar ("+c+")";b.disabled=false})});
+document.addEventListener("input",function(e){var t=e.target;if(t.classList&&t.classList.contains("cps")){$(t.dataset.for).value="";if(t.dataset.for==="cc")cartClient="";cpList(t)}});
+document.addEventListener("focusin",function(e){var t=e.target;if(t.classList&&t.classList.contains("cps"))cpList(t)});
+document.addEventListener("mousedown",function(e){var o=e.target.closest&&e.target.closest(".cpo");if(o){e.preventDefault();var inp=o.closest(".cp").querySelector(".cps");cpSet(inp,o.dataset.id,o.dataset.id?o.firstChild.textContent:"");inp.blur();return}document.querySelectorAll(".cpl").forEach(function(b){if(!b.parentNode.contains(e.target))b.hidden=true})});
 document.addEventListener("focusout",function(){if(pend)setTimeout(function(){if(pend&&!isF(document.activeElement)){pend=false;render()}},400)});
 onAuthStateChanged(auth,function(u){user=u;unsubs.forEach(function(f){f()});unsubs=[];if(u){Object.keys(prev).forEach(function(n){unsubs.push(onSnapshot(collection(db,n),function(snap){S[n]=snap.docs.map(function(d){return d.data()});prev[n]={};S[n].forEach(function(o){prev[n][o.id]=js(o)});soft()},fail))})}else{S={items:[],clients:[],appts:[],sales:[]}}nav();render()});
 nav();render();
