@@ -125,7 +125,7 @@ function aLines(a){if(a.lines&&a.lines.length)return a.lines;var i=item(a.item);
 function aTot(a){return aLines(a).reduce(function(t,l){return t+(+l.price||0)*(l.q||1)},0)}
 function aNames(a){return aLines(a).map(function(l){return l.name}).join(" + ")}
 function aAuto(a){return a.status==="pendiente"&&a.date<=ymd(new Date())}
-function allSales(){var r=S.sales.slice();S.appts.forEach(function(a){if(aAuto(a))r.push({id:"a"+a.id,auto:true,date:a.date,time:a.time||"",client:a.client,method:"Cita",total:aTot(a),lines:aLines(a).map(function(l){return{name:l.name,price:+l.price||0,q:l.q||1}})})});return r.sort(function(x,y){return (x.date+" "+x.time)<(y.date+" "+y.time)?-1:1})}
+function allSales(inc){var r=S.sales.filter(function(x){return inc||x.status!=="anulada"});S.appts.forEach(function(a){if(aAuto(a))r.push({id:"a"+a.id,auto:true,date:a.date,time:a.time||"",client:a.client,method:"Cita",total:aTot(a),lines:aLines(a).map(function(l){return{name:l.name,price:+l.price||0,q:l.q||1}})})});return r.sort(function(x,y){return (x.date+" "+x.time)<(y.date+" "+y.time)?-1:1})}
 
 function itemOpts(sel){return S.items.map(function(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc(i.name)+' ('+money(i.price)+')</option>'}).join("")}
 function keepDT(){if(cartDate&&$("cdate"))cartDate=val("cdate");if(cartTime&&$("ctime"))cartTime=val("ctime")}
@@ -141,8 +141,8 @@ function vCobrar(){
  return h+vVentas();
 }
 function vVentas(){
- var l=allSales().reverse().slice(0,15);
- return '<div class="card"><h2>Últimos cobros</h2>'+(l.length?l.map(function(s){return '<div class="item"><div>'+esc(cname(s.client))+'<div class="mu">'+s.date+' '+s.time+' · '+esc(s.method)+' · '+s.lines.map(function(x){return x.q+'×'+esc(x.name)}).join(", ")+'</div></div><div><b>'+money(s.total)+'</b> '+(s.auto?'<span class="tag ok">Cita</span>':'<button class="btn s g" data-a="delsale" data-id="'+s.id+'">✕</button>')+'</div></div>'}).join(""):'<p class="mu">Aún no hay cobros.</p>')+'</div>';
+ var l=allSales(true).reverse().slice(0,15);
+ return '<div class="card"><h2>Últimos cobros</h2>'+(l.length?l.map(function(s){return '<div class="item"'+(s.status==="anulada"?' style="opacity:.55"':'')+'><div>'+esc(cname(s.client))+(s.status==="anulada"?' <span class="tag c">Anulado</span>':'')+'<div class="mu">'+s.date+' '+s.time+' · '+esc(s.method)+' · '+s.lines.map(function(x){return x.q+'×'+esc(x.name)}).join(", ")+'</div></div><div><b'+(s.status==="anulada"?' style="text-decoration:line-through"':'')+'>'+money(s.total)+'</b> '+(s.status==="anulada"?'<button class="btn s g" data-a="restsale" data-id="'+s.id+'">Restaurar</button> <button class="btn s g" data-a="delsale" data-id="'+s.id+'">Eliminar</button>':'<button class="btn s g" data-a="anulsale" data-id="'+s.id+'">Anular cobro</button>')+'</div></div>'}).join(""):'<p class="mu">Aún no hay cobros.</p>')+'</div>';
 }
 var MS=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"],DN=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"],DL=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"],cur=new Date(),vm=window.innerWidth<700?"dia":"sem",modal=null;
 function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
@@ -150,7 +150,7 @@ function monday(d){return addDays(d,-((d.getDay()+6)%7))}
 function fmtD(s){var p=s.split("-");return +p[2]+" de "+MESES[p[1]-1].toLowerCase()}
 function hh(n){return (n<10?"0":"")+n}
 function evSale(x){return '<button class="ev ok" data-a="sale" data-id="'+x.id+'"><b>'+x.time+'</b> '+esc(cname(x.client))+'<span>'+esc(x.lines.map(function(l){return l.name}).join(" + "))+' · Cobro</span></button>'}
-function agSales(ds){return S.sales.filter(function(x){return ds.indexOf(x.date)>-1&&!S.appts.some(function(a){return a.status==="atendida"&&a.date===x.date&&a.client===x.client&&aTot(a)===x.total})}).map(function(x){return{kind:"s",id:x.id,date:x.date,time:x.time||"00:00",client:x.client,lines:x.lines,total:x.total,method:x.method}})}
+function agSales(ds){return S.sales.filter(function(x){return x.status!=="anulada"&&ds.indexOf(x.date)>-1&&!S.appts.some(function(a){return a.status==="atendida"&&a.date===x.date&&a.client===x.client&&aTot(a)===x.total})}).map(function(x){return{kind:"s",id:x.id,date:x.date,time:x.time||"00:00",client:x.client,lines:x.lines,total:x.total,method:x.method}})}
 function evHTML(a){return '<button class="ev'+(a.status==="atendida"||aAuto(a)?' ok':'')+'" data-a="appt" data-id="'+a.id+'"><b>'+a.time+'</b> '+esc(cname(a.client))+'<span>'+esc(aNames(a))+(a.note&&vm==="dia"?' · '+esc(a.note):'')+'</span></button>'}
 function vAgenda(){
  var td=ymd(new Date()),days=[],i;
@@ -170,7 +170,7 @@ function mTot(){return (modal.lines||[]).reduce(function(t,l){return t+(+l.price
 function vModal(){
  if(!modal)return"";var b;
  if(modal.t==="sale"){var sl=S.sales.find(function(x){return x.id===modal.id});if(!sl){modal=null;return""}var cc=cli(sl.client);
-  b='<h2>'+esc(cname(sl.client))+'</h2><p style="margin:0"><b>'+(sl.time||"")+'</b> \u00b7 '+fmtD(sl.date)+'</p><p class="mu" style="margin:6px 0">'+(cc&&cc.phone?'Tel. '+esc(cc.phone)+'<br>':'')+'Pago: '+esc(sl.method||"")+'</p><span class="tag ok">Cobrado</span><div style="margin-top:8px">'+sl.lines.map(function(l){return '<div class="item"><span>'+(l.q>1?l.q+' \u00d7 ':'')+esc(l.name)+'</span><span>'+money(l.price*l.q)+'</span></div>'}).join("")+'</div><div class="tot">'+money(sl.total)+'</div><div class="tb" style="margin-top:12px"><button class="btn s g" data-a="delsale" data-id="'+sl.id+'">Eliminar cobro</button><button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
+  b='<h2>'+esc(cname(sl.client))+'</h2><p style="margin:0"><b>'+(sl.time||"")+'</b> \u00b7 '+fmtD(sl.date)+'</p><p class="mu" style="margin:6px 0">'+(cc&&cc.phone?'Tel. '+esc(cc.phone)+'<br>':'')+'Pago: '+esc(sl.method||"")+'</p>'+(sl.status==="anulada"?'<span class="tag c">Anulado</span>':'<span class="tag ok">Cobrado</span>')+'<div style="margin-top:8px">'+sl.lines.map(function(l){return '<div class="item"><span>'+(l.q>1?l.q+' \u00d7 ':'')+esc(l.name)+'</span><span>'+money(l.price*l.q)+'</span></div>'}).join("")+'</div><div class="tot">'+money(sl.total)+'</div><div class="tb" style="margin-top:12px">'+(sl.status==="anulada"?'<button class="btn s g" data-a="restsale" data-id="'+sl.id+'">Restaurar</button><button class="btn s g" data-a="delsale" data-id="'+sl.id+'">Eliminar</button>':'<button class="btn s g" data-a="anulsale" data-id="'+sl.id+'">Anular cobro</button>')+'<button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
  else if(modal.t==="det"){var a=S.appts.find(function(x){return x.id===modal.id});if(!a){modal=null;return""}var c=cli(a.client),auto=aAuto(a),L=aLines(a);
   var st=a.status==="cancelada"?'<span class="tag c">Cancelada</span>':(a.status==="atendida"||auto?'<span class="tag ok">Cobrada</span>':'<span class="tag c">Pendiente · se cobra el día de la cita</span>');
   b='<h2>'+esc(cname(a.client))+'</h2><p style="margin:0"><b>'+a.time+'</b> \u00b7 '+fmtD(a.date)+'</p><p class="mu" style="margin:6px 0">'+(c&&c.phone?'Tel. '+esc(c.phone)+'<br>':'')+(a.note?esc(a.note):'')+'</p>'+st+
@@ -277,6 +277,8 @@ document.addEventListener("click",function(e){
   S.sales.push({id:uid(),date:pdt,time:ptm,client:val("cc"),method:val("cm"),total:cartTotal(),lines:cart.map(function(l){var i=item(l.id);return{name:i.name,price:(l.p!=null?l.p:i.price),q:l.q}})});
   if(cartAppt)S.appts.forEach(function(x){if(x.id===cartAppt)x.status="atendida"});
   cart=[];cartAppt=null;cartClient="";cartDate="";cartTime="";save();render()}
+ else if(a==="anulsale"){modal=null;var sv=S.sales.find(function(x){return x.id===id});if(sv)sv.status="anulada";else S.appts.forEach(function(x){if("a"+x.id===id)x.status="cancelada"});save();render()}
+ else if(a==="restsale"){modal=null;var sr=S.sales.find(function(x){return x.id===id});if(sr)delete sr.status;save();render()}
  else if(a==="delsale"){if(confirm("¿Eliminar este cobro?")){modal=null;S.sales=S.sales.filter(function(s){return s.id!==id});save();render()}}
 });
 document.addEventListener("input",function(e){
