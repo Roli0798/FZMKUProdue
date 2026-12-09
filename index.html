@@ -94,7 +94,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "htt
 import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 var app=initializeApp({apiKey:"AIzaSyAVOsEKA1anY99nAEyXnnL49sEV3jHcebI",authDomain:"fz-studio-22746.firebaseapp.com",projectId:"fz-studio-22746",storageBucket:"fz-studio-22746.firebasestorage.app",messagingSenderId:"864961477440",appId:"1:864961477440:web:3038a2d010be6b3dc5d8a5"}),auth=getAuth(app),db;
 try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
-var KEY="fz-studio-v1",S={items:[],clients:[],appts:[],sales:[]},tab="cobrar",cart=[],cartAppt=null,cartClient="",fDate=ymd(new Date());
+var KEY="fz-studio-v1",S={items:[],clients:[],appts:[],sales:[]},tab="cobrar",cart=[],cartAppt=null,cartClient="",cartDate="",cartTime="",fDate=ymd(new Date());
 var user=null,unsubs=[],prev={items:{},clients:{},appts:{},sales:{}},pend=false,failed=false;
 function js(o){if(Array.isArray(o))return"["+o.map(js).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+":"+js(o[k])}).join(",")+"}";return JSON.stringify(o)}
 function fail(e){console.error(e);if(!failed){failed=true;alert("No se pudo guardar o leer en la nube ("+(e.code||e.message)+"). Revisa tu conexión, las reglas de Firestore y que tu correo esté autorizado.")}}
@@ -121,11 +121,18 @@ function cliPick(id,sel){var c=S.clients.find(function(x){return x.id===sel});re
 function cpList(inp){var q=nrm(inp.value.trim()),box=inp.parentNode.querySelector(".cpl"),n=0,h='<div class="cpo" data-id="">Sin cliente</div>';S.clients.slice().sort(function(a,b){return nrm(a.name)<nrm(b.name)?-1:1}).forEach(function(c){if(n>=30)return;if(!q||nrm(c.name).indexOf(q)>-1||nrm(c.phone).indexOf(q)>-1){n++;h+='<div class="cpo" data-id="'+c.id+'">'+esc(c.name)+(c.phone?' <small>'+esc(c.phone)+'</small>':'')+'</div>'}});if(!n&&q)h+='<div class="cpn">Sin resultados</div>';box.innerHTML=h;box.hidden=false}
 function cpSet(inp,id,name){var h=$(inp.dataset.for);h.value=id;inp.value=name;inp.parentNode.querySelector(".cpl").hidden=true;if(inp.dataset.for==="cc")cartClient=id}
 function cliOpts(sel){return cliPick("cc",sel)}
+function aLines(a){if(a.lines&&a.lines.length)return a.lines;var i=item(a.item);return i?[{id:i.id,name:i.name,price:i.price,q:1}]:[{name:"Servicio eliminado",price:0,q:1}]}
+function aTot(a){return aLines(a).reduce(function(t,l){return t+(+l.price||0)*(l.q||1)},0)}
+function aNames(a){return aLines(a).map(function(l){return l.name}).join(" + ")}
+function aAuto(a){return a.status==="pendiente"&&a.date<=ymd(new Date())}
+function allSales(){var r=S.sales.slice();S.appts.forEach(function(a){if(aAuto(a))r.push({id:"a"+a.id,auto:true,date:a.date,time:a.time||"",client:a.client,method:"Cita",total:aTot(a),lines:aLines(a).map(function(l){return{name:l.name,price:+l.price||0,q:l.q||1}})})});return r.sort(function(x,y){return (x.date+" "+x.time)<(y.date+" "+y.time)?-1:1})}
+
 function itemOpts(sel){return S.items.map(function(i){return '<option value="'+i.id+'"'+(i.id===sel?" selected":"")+'>'+esc(i.name)+' ('+money(i.price)+')</option>'}).join("")}
+function keepDT(){if(cartDate&&$("cdate"))cartDate=val("cdate");if(cartTime&&$("ctime"))cartTime=val("ctime")}
 function cartTotal(){return cart.reduce(function(a,l){var i=item(l.id);return a+(l.p!=null?l.p:(i?i.price:0))*l.q},0)}
 
 function vCobrar(){
- var h='<div class="card"><h2>Nuevo cobro</h2><label>Cliente</label>'+cliPick("cc",cartClient)+'';
+ var h='<div class="card"><h2>Nuevo cobro</h2><label>Cliente</label>'+cliPick("cc",cartClient)+'<div class="row"><div><label>Fecha del cobro</label><input id="cdate" type="date" value="'+(cartDate||ymd(new Date()))+'"></div><div><label>Hora</label><input id="ctime" type="time" value="'+(cartTime||(p2(new Date().getHours())+":"+p2(new Date().getMinutes())))+'"></div></div>';
  if(!S.items.length)return h+'<p class="mu">Primero agrega servicios o productos en la pestaña Servicios/Productos.</p></div>'+vVentas();
  h+='<div class="row"><div style="flex:3"><label>Servicio o producto</label><select id="ci">'+itemOpts()+'</select></div><div><label>Cant.</label><input id="cq" type="number" min="1" value="1"></div></div><button class="btn s" data-a="addcart" style="margin-top:8px">Agregar</button>';
  h+='<div style="margin-top:10px">'+cart.map(function(l,n){var i=item(l.id),p=l.p!=null?l.p:i.price;return '<div class="item"><span>'+l.q+' × '+esc(i.name)+'<div class="mu">Base '+money(i.price)+' c/u</div></span><span><input class="pin" type="number" min="0" step="0.5" value="'+p+'" data-cp="'+n+'"> <button class="btn s g" data-a="rmcart" data-n="'+n+'">✕</button></span></div>'}).join("")+'</div>';
@@ -134,45 +141,57 @@ function vCobrar(){
  return h+vVentas();
 }
 function vVentas(){
- var l=S.sales.slice().reverse().slice(0,15);
- return '<div class="card"><h2>Últimos cobros</h2>'+(l.length?l.map(function(s){return '<div class="item"><div>'+esc(cname(s.client))+'<div class="mu">'+s.date+' '+s.time+' · '+esc(s.method)+' · '+s.lines.map(function(x){return x.q+'×'+esc(x.name)}).join(", ")+'</div></div><div><b>'+money(s.total)+'</b> <button class="btn s g" data-a="delsale" data-id="'+s.id+'">✕</button></div></div>'}).join(""):'<p class="mu">Aún no hay cobros.</p>')+'</div>';
+ var l=allSales().reverse().slice(0,15);
+ return '<div class="card"><h2>Últimos cobros</h2>'+(l.length?l.map(function(s){return '<div class="item"><div>'+esc(cname(s.client))+'<div class="mu">'+s.date+' '+s.time+' · '+esc(s.method)+' · '+s.lines.map(function(x){return x.q+'×'+esc(x.name)}).join(", ")+'</div></div><div><b>'+money(s.total)+'</b> '+(s.auto?'<span class="tag ok">Cita</span>':'<button class="btn s g" data-a="delsale" data-id="'+s.id+'">✕</button>')+'</div></div>'}).join(""):'<p class="mu">Aún no hay cobros.</p>')+'</div>';
 }
 var MS=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"],MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"],DN=["Lun","Mar","Mié","Jue","Vie","Sáb","Dom"],DL=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"],cur=new Date(),vm=window.innerWidth<700?"dia":"sem",modal=null;
 function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
 function monday(d){return addDays(d,-((d.getDay()+6)%7))}
 function fmtD(s){var p=s.split("-");return +p[2]+" de "+MESES[p[1]-1].toLowerCase()}
 function hh(n){return (n<10?"0":"")+n}
-function evHTML(a){var i=item(a.item);return '<button class="ev'+(a.status==="atendida"?' ok':'')+'" data-a="appt" data-id="'+a.id+'"><b>'+a.time+'</b> '+esc(cname(a.client))+'<span>'+(i?esc(i.name):'')+(a.note&&vm==="dia"?' · '+esc(a.note):'')+'</span></button>'}
+function evSale(x){return '<button class="ev ok" data-a="sale" data-id="'+x.id+'"><b>'+x.time+'</b> '+esc(cname(x.client))+'<span>'+esc(x.lines.map(function(l){return l.name}).join(" + "))+' · Cobro</span></button>'}
+function agSales(ds){return S.sales.filter(function(x){return ds.indexOf(x.date)>-1&&!S.appts.some(function(a){return a.status==="atendida"&&a.date===x.date&&a.client===x.client&&aTot(a)===x.total})}).map(function(x){return{kind:"s",id:x.id,date:x.date,time:x.time||"00:00",client:x.client,lines:x.lines,total:x.total,method:x.method}})}
+function evHTML(a){return '<button class="ev'+(a.status==="atendida"||aAuto(a)?' ok':'')+'" data-a="appt" data-id="'+a.id+'"><b>'+a.time+'</b> '+esc(cname(a.client))+'<span>'+esc(aNames(a))+(a.note&&vm==="dia"?' · '+esc(a.note):'')+'</span></button>'}
 function vAgenda(){
  var td=ymd(new Date()),days=[],i;
  if(vm==="sem"){var m0=monday(cur);for(i=0;i<7;i++)days.push(addDays(m0,i))}else days=[cur];
- var ds=days.map(ymd),ap=S.appts.filter(function(a){return a.status!=="cancelada"&&ds.indexOf(a.date)>-1}),h0=8,h1=20;
+ var ds=days.map(ymd),ap=S.appts.filter(function(a){return a.status!=="cancelada"&&ds.indexOf(a.date)>-1}).concat(agSales(ds)),h0=8,h1=20;ap.forEach(function(a){var q=parseInt(a.time,10);if(q<h0)h0=q;if(q>h1)h1=q});
  ap.forEach(function(a){var x=parseInt(a.time,10);if(x<h0)h0=x;if(x>h1)h1=x});
  var t;if(vm==="sem"){var a0=days[0],a6=days[6];t=a0.getDate()+(a0.getMonth()!==a6.getMonth()?" "+MS[a0.getMonth()]:"")+" – "+a6.getDate()+" "+MS[a6.getMonth()]+" "+a6.getFullYear()}else t=DL[cur.getDay()]+" "+cur.getDate()+" de "+MESES[cur.getMonth()].toLowerCase();
  var h='<div class="card"><div class="calh"><button class="btn s g" data-a="wkprev">‹</button><h2 style="margin:0;text-align:center">'+t+'</h2><button class="btn s g" data-a="wknext">›</button></div>';
  h+='<div class="tb"><button class="btn s'+(vm==="sem"?'':' g')+'" data-a="vsem">Semana</button><button class="btn s'+(vm==="dia"?'':' g')+'" data-a="vdia">Día</button><button class="btn s g" data-a="wktoday">Hoy</button><button class="btn s" data-a="newappt">+ Nueva cita</button></div>';
  h+='<div class="wk-wrap"><div class="wk" style="grid-template-columns:46px repeat('+days.length+',minmax('+(vm==="sem"?'118px':'0')+',1fr))"><div></div>';
  days.forEach(function(d,k){h+='<div class="wd'+(ds[k]===td?' hoy':'')+'">'+DN[(d.getDay()+6)%7]+' <b>'+d.getDate()+'</b></div>'});
- for(var hr=h0;hr<=h1;hr++){h+='<div class="wh">'+hh(hr)+':00</div>';days.forEach(function(d,k){var cs=ap.filter(function(a){return a.date===ds[k]&&parseInt(a.time,10)===hr}).sort(function(a,b){return a.time<b.time?-1:1});h+='<div class="wc'+(ds[k]===td?' hoy':'')+'" data-a="slot" data-d="'+ds[k]+'" data-h="'+hh(hr)+':00">'+cs.map(evHTML).join("")+'</div>'})}
+ for(var hr=h0;hr<=h1;hr++){h+='<div class="wh">'+hh(hr)+':00</div>';days.forEach(function(d,k){var cs=ap.filter(function(a){return a.date===ds[k]&&parseInt(a.time,10)===hr}).sort(function(a,b){return a.time<b.time?-1:1});h+='<div class="wc'+(ds[k]===td?' hoy':'')+'" data-a="slot" data-d="'+ds[k]+'" data-h="'+hh(hr)+':00">'+cs.map(function(x){return x.kind==="s"?evSale(x):evHTML(x)}).join("")+'</div>'})}
  h+='</div></div><p class="mu" style="margin:8px 0 0">Toca un horario vacío para agendar o una cita para ver el detalle.</p></div>';
  return h+vModal();
 }
+function mTot(){return (modal.lines||[]).reduce(function(t,l){return t+(+l.price||0)},0)}
 function vModal(){
  if(!modal)return"";var b;
- if(modal.t==="det"){var a=S.appts.find(function(x){return x.id===modal.id});if(!a){modal=null;return""}var i=item(a.item),c=cli(a.client);
-  b='<h2>'+esc(cname(a.client))+'</h2><p style="margin:0"><b>'+a.time+'</b> · '+fmtD(a.date)+'</p><p class="mu" style="margin:6px 0">'+(i?esc(i.name)+' · '+money(i.price):'')+(c&&c.phone?'<br>Tel. '+esc(c.phone):'')+(a.note?'<br>'+esc(a.note):'')+'</p>'+(a.status!=="pendiente"?'<span class="tag">'+a.status+'</span>':'')+'<div class="tb" style="margin-top:12px">'+(a.status==="pendiente"?'<button class="btn s" data-a="cobrarappt" data-id="'+a.id+'">Cobrar</button><button class="btn s g" data-a="cancelappt" data-id="'+a.id+'">Cancelar cita</button>':'<button class="btn s g" data-a="delappt" data-id="'+a.id+'">Eliminar</button>')+'<button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
- else{b='<h2>Nueva cita</h2><div class="row"><div><label>Fecha</label><input id="ad" type="date" value="'+modal.date+'"></div><div><label>Hora</label><input id="at" type="time" value="'+modal.time+'"></div></div><label>Cliente</label>'+cliPick("ac","")+'<label>Servicio</label><select id="as">'+itemOpts()+'</select><label>Nota</label><input id="an" placeholder="Opcional"><div class="tb" style="margin-top:12px"><button class="btn s" data-a="addappt">Agendar</button><button class="btn s g" data-a="closemodal">Cancelar</button></div>'}
+ if(modal.t==="sale"){var sl=S.sales.find(function(x){return x.id===modal.id});if(!sl){modal=null;return""}var cc=cli(sl.client);
+  b='<h2>'+esc(cname(sl.client))+'</h2><p style="margin:0"><b>'+(sl.time||"")+'</b> \u00b7 '+fmtD(sl.date)+'</p><p class="mu" style="margin:6px 0">'+(cc&&cc.phone?'Tel. '+esc(cc.phone)+'<br>':'')+'Pago: '+esc(sl.method||"")+'</p><span class="tag ok">Cobrado</span><div style="margin-top:8px">'+sl.lines.map(function(l){return '<div class="item"><span>'+(l.q>1?l.q+' \u00d7 ':'')+esc(l.name)+'</span><span>'+money(l.price*l.q)+'</span></div>'}).join("")+'</div><div class="tot">'+money(sl.total)+'</div><div class="tb" style="margin-top:12px"><button class="btn s g" data-a="delsale" data-id="'+sl.id+'">Eliminar cobro</button><button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
+ else if(modal.t==="det"){var a=S.appts.find(function(x){return x.id===modal.id});if(!a){modal=null;return""}var c=cli(a.client),auto=aAuto(a),L=aLines(a);
+  var st=a.status==="cancelada"?'<span class="tag c">Cancelada</span>':(a.status==="atendida"||auto?'<span class="tag ok">Cobrada</span>':'<span class="tag c">Pendiente · se cobra el día de la cita</span>');
+  b='<h2>'+esc(cname(a.client))+'</h2><p style="margin:0"><b>'+a.time+'</b> \u00b7 '+fmtD(a.date)+'</p><p class="mu" style="margin:6px 0">'+(c&&c.phone?'Tel. '+esc(c.phone)+'<br>':'')+(a.note?esc(a.note):'')+'</p>'+st+
+   '<div style="margin-top:8px">'+L.map(function(l,n){return '<div class="item"><span>'+esc(l.name)+'</span><span>'+(a.status==="cancelada"?money(l.price):'<input class="pin" type="number" min="0" step="0.5" value="'+(+l.price||0)+'" data-ep="'+n+'" data-id="'+a.id+'">')+'</span></div>'}).join("")+'</div><div class="tot">'+money(aTot(a))+'</div>'+
+   '<div class="tb" style="margin-top:12px">'+(a.status==="cancelada"||a.status==="atendida"?'<button class="btn s g" data-a="delappt" data-id="'+a.id+'">Eliminar</button>':'<button class="btn s g" data-a="cancelappt" data-id="'+a.id+'">Cancelar cita</button>')+'<button class="btn s g" data-a="closemodal">Cerrar</button></div>'}
+ else{modal.lines=modal.lines||[];
+  b='<h2>Nueva cita</h2><div class="row"><div><label>Fecha</label><input id="ad" type="date" value="'+modal.date+'"></div><div><label>Hora</label><input id="at" type="time" value="'+modal.time+'"></div></div><label>Cliente</label>'+cliPick("ac",modal.client||"")+
+   '<label>Servicios</label>'+(S.items.length?'<div class="row"><div style="flex:3"><select id="as">'+itemOpts()+'</select></div><div><button class="btn s" data-a="addaline" style="width:100%">Agregar</button></div></div>':'<p class="mu">Primero agrega servicios en la pestaña Servicios/Productos.</p>')+
+   '<div style="margin-top:6px">'+modal.lines.map(function(l,n){return '<div class="item"><span>'+esc(l.name)+'</span><span><input class="pin" type="number" min="0" step="0.5" value="'+(+l.price||0)+'" data-mp="'+n+'"> <button class="btn s g" data-a="rmaline" data-n="'+n+'">\u2715</button></span></div>'}).join("")+'</div>'+(modal.lines.length?'<div class="tot" id="mtot">'+money(mTot())+'</div>':'')+
+   '<label>Nota</label><input id="an" placeholder="Opcional" value="'+esc(modal.note||"")+'"><div class="tb" style="margin-top:12px"><button class="btn s" data-a="addappt">Agendar</button><button class="btn s g" data-a="closemodal">Cancelar</button></div>'}
  return '<div class="ov" data-a="closemodal"><div class="card md">'+b+'</div></div>'}
 var pd=new Date();
-function rngTot(f,t){var c=0,n=0;S.sales.forEach(function(s){if(s.date>=f&&s.date<=t)c+=s.total});S.appts.forEach(function(a){if(a.status==="pendiente"&&a.date>=f&&a.date<=t){var i=item(a.item);n+=i?i.price:0}});return{c:c,n:n,t:c+n}}
+function rngTot(f,t){var c=0,n=0,td0=ymd(new Date());allSales().forEach(function(s){if(s.date>=f&&s.date<=t)c+=s.total});S.appts.forEach(function(a){if(a.status==="pendiente"&&a.date>td0&&a.date>=f&&a.date<=t){n+=aTot(a)}});return{c:c,n:n,t:c+n}}
 function kp(x){return '<div class="grid3"><div class="kpi s3">Total cobrado<b>'+money(x.c)+'</b></div><div class="kpi s3">Total no cobrado<b>'+money(x.n)+'</b></div><div class="kpi s3">Total<b>'+money(x.t)+'</b></div></div>'}
 function vProy(){
  var y=pd.getFullYear(),mo=pd.getMonth(),dstr=ymd(pd),a0=monday(pd),a6=addDays(a0,6),pref=y+"-"+p2(mo+1)+"-",mt=rngTot(pref+"01",pref+"31"),wt=rngTot(ymd(a0),ymd(a6));
  var wtxt=a0.getDate()+(a0.getMonth()!==a6.getMonth()?" "+MS[a0.getMonth()]:"")+" – "+a6.getDate()+" "+MS[a6.getMonth()]+" "+a6.getFullYear();
  var h='<div class="card"><div class="calh"><button class="btn s g" data-a="pmprev">‹</button><h2 style="margin:0;text-align:center">Mes: '+MESES[mo]+' '+y+'</h2><button class="btn s g" data-a="pmnext">›</button></div>'+kp(mt)+'<div class="calh" style="margin-top:14px"><button class="btn s g" data-a="pwprev">‹</button><h2 style="margin:0;text-align:center">Semana: '+wtxt+'</h2><button class="btn s g" data-a="pwnext">›</button></div>'+kp(wt)+'</div>';
  var es=[];
- S.sales.forEach(function(s){if(s.date===dstr)es.push({time:s.time||"",client:s.client,done:true,lines:s.lines.map(function(l){return{name:l.name,q:l.q,amt:l.price*l.q}}),total:s.total,extra:s.method})});
- S.appts.forEach(function(a){if(a.status==="pendiente"&&a.date===dstr){var i=item(a.item),p=i?i.price:0;es.push({time:a.time,client:a.client,done:false,lines:[{name:i?i.name:"Servicio eliminado",q:1,amt:p}],total:p,extra:a.note})}});
+ allSales().forEach(function(s){if(s.date===dstr)es.push({time:s.time||"",client:s.client,done:true,lines:s.lines.map(function(l){return{name:l.name,q:l.q,amt:l.price*l.q}}),total:s.total,extra:s.method})});
+ S.appts.forEach(function(a){if(a.status==="pendiente"&&a.date===dstr&&a.date>ymd(new Date())){es.push({time:a.time,client:a.client,done:false,lines:aLines(a).map(function(l){return{name:l.name,q:l.q||1,amt:(+l.price||0)*(l.q||1)}}),total:aTot(a),extra:a.note})}});
  es.sort(function(a,b){return a.time<b.time?-1:1});
  var dc=0,dn=0;es.forEach(function(e){if(e.done)dc+=e.total;else dn+=e.total});
  h+='<div class="card"><div class="calh"><button class="btn s g" data-a="pdprev">‹</button><h2 style="margin:0;text-align:center">'+DL[pd.getDay()]+' '+pd.getDate()+' de '+MESES[mo].toLowerCase()+'</h2><button class="btn s g" data-a="pdnext">›</button></div><div class="tb"><button class="btn s g" data-a="pdtoday">Hoy</button><input id="pdd" type="date" value="'+dstr+'" style="width:auto;flex:1"></div>';
@@ -188,12 +207,12 @@ function vClientes(){
 function listCli(q){
  q=q.toLowerCase();
  var l=S.clients.filter(function(c){return !q||(c.name+" "+(c.phone||"")).toLowerCase().indexOf(q)>-1});
- return l.length?l.map(function(c){var v=S.sales.filter(function(s){return s.client===c.id}),t=v.reduce(function(a,s){return a+s.total},0);return '<div class="item"><div><b>'+esc(c.name)+'</b><div class="mu">'+esc(c.phone||"Sin teléfono")+(c.notes?' · '+esc(c.notes):'')+'<br>'+v.length+' cobros · '+money(t)+'</div></div><button class="btn s g" data-a="delcli" data-id="'+c.id+'">✕</button></div>'}).join(""):'<p class="mu">Sin resultados.</p>';
+ return l.length?l.map(function(c){var v=allSales().filter(function(s){return s.client===c.id}),t=v.reduce(function(a,s){return a+s.total},0);return '<div class="item"><div><b>'+esc(c.name)+'</b><div class="mu">'+esc(c.phone||"Sin teléfono")+(c.notes?' · '+esc(c.notes):'')+'<br>'+v.length+' cobros · '+money(t)+'</div></div><button class="btn s g" data-a="delcli" data-id="'+c.id+'">✕</button></div>'}).join(""):'<p class="mu">Sin resultados.</p>';
 }
 function vResumen(){return vResumen0()+vImport()}
 function vResumen0(){
  var now=new Date(),td=ymd(now),mo=td.slice(0,7);
- var hoy=S.sales.filter(function(s){return s.date===td}),mes=S.sales.filter(function(s){return s.date.slice(0,7)===mo});
+ var AS=allSales(),hoy=AS.filter(function(s){return s.date===td}),mes=AS.filter(function(s){return s.date.slice(0,7)===mo});
  var sum=function(l){return l.reduce(function(a,s){return a+s.total},0)};
  var h='<div class="grid"><div class="kpi">Hoy<b>'+money(sum(hoy))+'</b><span class="mu">'+hoy.length+' cobros</span></div><div class="kpi">Este mes<b>'+money(sum(mes))+'</b><span class="mu">'+mes.length+' cobros</span></div></div>';
  var pm={};mes.forEach(function(s){pm[s.method]=(pm[s.method]||0)+s.total});
@@ -202,8 +221,8 @@ function vResumen0(){
  var tl=Object.keys(top).sort(function(a,b){return top[b].t-top[a].t}).slice(0,5);
  h+='<div class="card"><h2>Lo más vendido (mes)</h2>'+(tl.length?tl.map(function(k){return '<div class="item"><span>'+esc(k)+' <span class="mu">×'+top[k].q+'</span></span><b>'+money(top[k].t)+'</b></div>'}).join(""):'<p class="mu">Sin datos.</p>')+'</div>';
  var pr=S.appts.filter(function(a){return a.status==="pendiente"&&a.date>=td}).sort(function(a,b){return (a.date+a.time)<(b.date+b.time)?-1:1}).slice(0,6);
- h+='<div class="card"><h2>Próximas citas</h2>'+(pr.length?pr.map(function(a){return '<div class="item"><span>'+a.date+' '+a.time+' · '+esc(cname(a.client))+'</span><span class="mu">'+(item(a.item)?esc(item(a.item).name):'')+'</span></div>'}).join(""):'<p class="mu">Sin citas pendientes.</p>')+'</div>';
- h+='<div class="card"><h2>Totales</h2><div class="item"><span>Clientes registrados</span><b>'+S.clients.length+'</b></div><div class="item"><span>Cobrado en total</span><b>'+money(sum(S.sales))+'</b></div></div>';
+ h+='<div class="card"><h2>Próximas citas</h2>'+(pr.length?pr.map(function(a){return '<div class="item"><span>'+a.date+' '+a.time+' · '+esc(cname(a.client))+'</span><span class="mu">'+esc(aNames(a))+'</span></div>'}).join(""):'<p class="mu">Sin citas pendientes.</p>')+'</div>';
+ h+='<div class="card"><h2>Totales</h2><div class="item"><span>Clientes registrados</span><b>'+S.clients.length+'</b></div><div class="item"><span>Cobrado en total</span><b>'+money(sum(AS))+'</b></div></div>';
  return h;
 }
 function vCatalogo(){
@@ -228,8 +247,10 @@ document.addEventListener("click",function(e){
  else if(a==="delitem"){if(confirm("¿Eliminar este ítem? Los cobros anteriores se conservan.")){S.items=S.items.filter(function(i){return i.id!==id});save();render()}}
  else if(a==="addcli"){var n2=val("kn");if(!n2)return alert("Escribe el nombre.");S.clients.push({id:uid(),name:n2,phone:val("kp"),notes:val("kt")});save();render()}
  else if(a==="delcli"){if(confirm("¿Eliminar este cliente?")){S.clients=S.clients.filter(function(c){return c.id!==id});save();render()}}
- else if(a==="addappt"){if(!val("ad")||!val("at")||!val("as"))return alert("Completa fecha, hora y servicio.");S.appts.push({id:uid(),date:val("ad"),time:val("at"),client:val("ac"),item:val("as"),note:val("an"),status:"pendiente"});cur=new Date(val("ad")+"T12:00:00");modal=null;save();render()}
- else if(a==="cancelappt"){S.appts.forEach(function(x){if(x.id===id)x.status="cancelada"});save();render()}
+ else if(a==="addaline"){var it=item(val("as"));if(!it)return;modal.date=val("ad")||modal.date;modal.time=val("at")||modal.time;modal.client=val("ac");modal.note=val("an");modal.lines.push({id:it.id,name:it.name,price:it.price,q:1});render()}
+ else if(a==="rmaline"){modal.date=val("ad")||modal.date;modal.time=val("at")||modal.time;modal.client=val("ac");modal.note=val("an");modal.lines.splice(+b.dataset.n,1);render()}
+ else if(a==="addappt"){var ls=(modal.lines||[]).slice();if(!ls.length&&val("as")){var it2=item(val("as"));if(it2)ls.push({id:it2.id,name:it2.name,price:it2.price,q:1})}if(!val("ad")||!val("at")||!ls.length)return alert("Completa fecha, hora y al menos un servicio.");S.appts.push({id:uid(),date:val("ad"),time:val("at"),client:val("ac"),lines:ls,note:val("an"),status:"pendiente"});cur=new Date(val("ad")+"T12:00:00");modal=null;save();render()}
+  else if(a==="cancelappt"){S.appts.forEach(function(x){if(x.id===id)x.status="cancelada"});save();render()}
  else if(a==="delappt"){S.appts=S.appts.filter(function(x){return x.id!==id});save();render()}
  else if(a==="logout"){signOut(auth)}
  else if(a==="seedflyer"){[["i1","Maquillaje de quinceañera (larga duración)",320],["i2","Peinado de quinceañera",160],["i3","Prueba de maquillaje de quinceañera",250]].forEach(function(x){if(!item(x[0]))S.items.push({id:x[0],name:x[1],type:"Servicio",price:x[2]})});save();render()}
@@ -246,25 +267,30 @@ document.addEventListener("click",function(e){
  else if(a==="slot"){modal={t:"new",date:b.dataset.d,time:b.dataset.h};render()}
  else if(a==="newappt"){modal={t:"new",date:ymd(cur),time:"09:00"};render()}
  else if(a==="appt"){modal={t:"det",id:id};render()}
+ else if(a==="sale"){modal={t:"sale",id:id};render()}
  else if(a==="closemodal"){if(e.target===b||b.tagName==="BUTTON"){modal=null;render()}}
  else if(a==="fclear"){fDate="";render()}
  else if(a==="cobrarappt"){var ap=S.appts.find(function(x){return x.id===id});cart=[{id:ap.item,q:1,p:(item(ap.item)||{}).price||0}];cartClient=ap.client;cartAppt=id;go("cobrar")}
- else if(a==="addcart"){var q=parseInt(val("cq"))||1;cartClient=val("cc");var f=cart.find(function(l){return l.id===val("ci")});if(f)f.q+=q;else cart.push({id:val("ci"),q:q,p:item(val("ci")).price});render()}
- else if(a==="rmcart"){cart.splice(+b.dataset.n,1);cartClient=val("cc");render()}
- else if(a==="pay"){if(!cart.length)return alert("Agrega al menos un ítem.");var d=new Date();
-  S.sales.push({id:uid(),date:ymd(d),time:p2(d.getHours())+":"+p2(d.getMinutes()),client:val("cc"),method:val("cm"),total:cartTotal(),lines:cart.map(function(l){var i=item(l.id);return{name:i.name,price:(l.p!=null?l.p:i.price),q:l.q}})});
+ else if(a==="addcart"){var q=parseInt(val("cq"))||1;cartClient=val("cc");keepDT();var f=cart.find(function(l){return l.id===val("ci")});if(f)f.q+=q;else cart.push({id:val("ci"),q:q,p:item(val("ci")).price});render()}
+ else if(a==="rmcart"){cart.splice(+b.dataset.n,1);cartClient=val("cc");keepDT();render()}
+ else if(a==="pay"){if(!cart.length)return alert("Agrega al menos un ítem.");var d=new Date(),pdt=cartDate&&val("cdate")?val("cdate"):ymd(d),ptm=cartTime&&val("ctime")?val("ctime"):p2(d.getHours())+":"+p2(d.getMinutes());
+  S.sales.push({id:uid(),date:pdt,time:ptm,client:val("cc"),method:val("cm"),total:cartTotal(),lines:cart.map(function(l){var i=item(l.id);return{name:i.name,price:(l.p!=null?l.p:i.price),q:l.q}})});
   if(cartAppt)S.appts.forEach(function(x){if(x.id===cartAppt)x.status="atendida"});
-  cart=[];cartAppt=null;cartClient="";save();render()}
- else if(a==="delsale"){if(confirm("¿Eliminar este cobro?")){S.sales=S.sales.filter(function(s){return s.id!==id});save();render()}}
+  cart=[];cartAppt=null;cartClient="";cartDate="";cartTime="";save();render()}
+ else if(a==="delsale"){if(confirm("¿Eliminar este cobro?")){modal=null;S.sales=S.sales.filter(function(s){return s.id!==id});save();render()}}
 });
 document.addEventListener("input",function(e){
  if(e.target.id==="ks")$("kl").innerHTML=listCli(e.target.value);
+ if(e.target.dataset.mp!=null&&modal&&modal.lines){modal.lines[+e.target.dataset.mp].price=parseFloat(e.target.value)||0;var mt=$("mtot");if(mt)mt.textContent=money(mTot())}
  if(e.target.dataset.cp!=null){cart[+e.target.dataset.cp].p=parseFloat(e.target.value)||0;$("ctot").textContent=money(cartTotal())}
 });
 document.addEventListener("change",function(e){
  if(e.target.id==="fd"){fDate=e.target.value;render()}
  if(e.target.id==="pdd"&&e.target.value){pd=new Date(e.target.value+"T12:00:00");render()}
  if(e.target.id==="cc")cartClient=e.target.value;
+ if(e.target.id==="cdate")cartDate=e.target.value;
+ if(e.target.id==="ctime")cartTime=e.target.value;
+ if(e.target.dataset.ep!=null){var ap2=S.appts.find(function(x){return x.id===e.target.dataset.id});if(ap2){if(!ap2.lines||!ap2.lines.length)ap2.lines=aLines(ap2).map(function(l){return{id:l.id,name:l.name,price:l.price,q:l.q||1}});ap2.lines[+e.target.dataset.ep].price=parseFloat(e.target.value)||0;save();render()}}
 });
 document.addEventListener("submit",function(e){if(e.target.id!=="lf")return;e.preventDefault();var b=e.target.querySelector("button");b.disabled=true;signInWithEmailAndPassword(auth,val("le"),$("lp").value).catch(function(err){var c=err.code||"";$("lerr").textContent=/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)?"Correo o contraseña incorrectos.":"No se pudo ingresar ("+c+")";b.disabled=false})});
 document.addEventListener("input",function(e){var t=e.target;if(t.classList&&t.classList.contains("cps")){$(t.dataset.for).value="";if(t.dataset.for==="cc")cartClient="";cpList(t)}});
