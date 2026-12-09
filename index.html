@@ -94,7 +94,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "htt
 import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 var app=initializeApp({apiKey:"AIzaSyAVOsEKA1anY99nAEyXnnL49sEV3jHcebI",authDomain:"fz-studio-22746.firebaseapp.com",projectId:"fz-studio-22746",storageBucket:"fz-studio-22746.firebasestorage.app",messagingSenderId:"864961477440",appId:"1:864961477440:web:3038a2d010be6b3dc5d8a5"}),auth=getAuth(app),db;
 try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
-var KEY="fz-studio-v1",S={items:[],clients:[],appts:[],sales:[]},tab="cobrar",cart=[],cartAppt=null,cartClient="",cartDate="",cartTime="",fDate=ymd(new Date());
+var KEY="fz-studio-v1",S={items:[],clients:[],appts:[],sales:[]},tab="agenda",cart=[],cartAppt=null,cartClient="",cartDate="",cartTime="",fDate=ymd(new Date());
 var user=null,unsubs=[],prev={items:{},clients:{},appts:{},sales:{}},pend=false,failed=false;
 function js(o){if(Array.isArray(o))return"["+o.map(js).join(",")+"]";if(o&&typeof o==="object")return"{"+Object.keys(o).sort().map(function(k){return JSON.stringify(k)+":"+js(o[k])}).join(",")+"}";return JSON.stringify(o)}
 function fail(e){console.error(e);if(!failed){failed=true;alert("No se pudo guardar o leer en la nube ("+(e.code||e.message)+"). Revisa tu conexión, las reglas de Firestore y que tu correo esté autorizado.")}}
@@ -113,7 +113,7 @@ function money(n){return "Bs "+(Math.round(n*100)/100).toLocaleString("es-BO",{m
 function item(id){return S.items.find(function(i){return i.id===id})}
 function cli(id){return S.clients.find(function(c){return c.id===id})}
 function cname(id){var c=cli(id);return c?c.name:"Sin cliente"}
-var TABS=[["cobrar","Cobrar"],["agenda","Agenda"],["clientes","Clientes"],["resumen","Resumen"],["proyeccion","Proyección"],["catalogo","Servicios/Productos"]];
+var TABS=[["agenda","Agenda"],["clientes","Clientes"],["resumen","Resumen"],["proyeccion","Proyección"],["catalogo","Servicios/Productos"]];
 function nav(){if(!user){$("nav").innerHTML="";return}$("nav").innerHTML=TABS.map(function(t){return '<button data-t="'+t[0]+'" class="'+(tab===t[0]?"on":"")+'">'+t[1]+'</button>'}).join("")+'<button data-a="logout">Salir</button>'}
 function go(t){modal=null;tab=t;nav();render();window.scrollTo(0,0)}
 function nrm(t){return String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
@@ -215,8 +215,6 @@ function vResumen0(){
  var AS=allSales(),hoy=AS.filter(function(s){return s.date===td}),mes=AS.filter(function(s){return s.date.slice(0,7)===mo});
  var sum=function(l){return l.reduce(function(a,s){return a+s.total},0)};
  var h='<div class="grid"><div class="kpi">Hoy<b>'+money(sum(hoy))+'</b><span class="mu">'+hoy.length+' cobros</span></div><div class="kpi">Este mes<b>'+money(sum(mes))+'</b><span class="mu">'+mes.length+' cobros</span></div></div>';
- var pm={};mes.forEach(function(s){pm[s.method]=(pm[s.method]||0)+s.total});
- h+='<div class="card"><h2>Por método de pago (mes)</h2>'+(Object.keys(pm).length?Object.keys(pm).map(function(k){return '<div class="item"><span>'+k+'</span><b>'+money(pm[k])+'</b></div>'}).join(""):'<p class="mu">Sin datos.</p>')+'</div>';
  var top={};mes.forEach(function(s){s.lines.forEach(function(x){top[x.name]=top[x.name]||{q:0,t:0};top[x.name].q+=x.q;top[x.name].t+=x.q*x.price})});
  var tl=Object.keys(top).sort(function(a,b){return top[b].t-top[a].t}).slice(0,5);
  h+='<div class="card"><h2>Lo más vendido (mes)</h2>'+(tl.length?tl.map(function(k){return '<div class="item"><span>'+esc(k)+' <span class="mu">×'+top[k].q+'</span></span><b>'+money(top[k].t)+'</b></div>'}).join(""):'<p class="mu">Sin datos.</p>')+'</div>';
@@ -233,7 +231,7 @@ function vCatalogo(){
 function render(){
  if(!user){$("v").innerHTML=vLogin();return}
  var sw=document.querySelector(".wk-wrap"),sl=sw?sw.scrollLeft:0,sy=window.scrollY;
- var m={cobrar:vCobrar,agenda:vAgenda,clientes:vClientes,resumen:vResumen,proyeccion:vProy,catalogo:vCatalogo};
+ var m={agenda:vAgenda,clientes:vClientes,resumen:vResumen,proyeccion:vProy,catalogo:vCatalogo};
  $("v").innerHTML=(S.demo?'<div class="demo"><span>Datos de ejemplo para la vista previa.</span><button class="btn s" data-a="cleardemo">Borrar ejemplos</button></div>':'')+m[tab]();
  document.querySelectorAll("#v h2").forEach(function(h){if(!h.children.length&&/\d/.test(h.textContent))h.innerHTML=h.textContent.replace(/\d+/g,'<span class="n">$&</span>')});
  var w2=document.querySelector(".wk-wrap");if(w2)w2.scrollLeft=sl;window.scrollTo(0,sy)
